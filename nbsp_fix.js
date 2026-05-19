@@ -11,54 +11,66 @@ Example of usage:
         howManyLetters: 1
     });
 */
+      const nbspFix = function (data) {
+        const containerSelector = data.containerSelector;
+        const maxWordLength = data.howManyLetters || 1;
+        const skipClass = 'skip-nbsp-fix';
 
-const nbspFix = function (data) {
-  const containerSelector = data.containerSelector;
-  const howManyLetters = data.howManyLetters || 1;
+        const getTargetElements = (selector) => {
+          const allElements = document.querySelectorAll(`${selector} *`);
 
-  const findElementsWithText = function (containerSelector) {
-    const elements = document.querySelectorAll(containerSelector + " *");
-    const elementsWithText = [];
-    let el;
-    for (let i = 0; i < elements.length; i++) {
-      el = elements[i];
-      if (
-        el.firstChild &&
-        el.firstChild.textContent.trim().length &&
-        !el.firstChild.innerHTML &&
-        !el.classList.contains("skip-nbsp-fix") &&
-        !el.parentElement.classList.contains("skip-nbsp-fix")
-      ) {
-        elementsWithText.push(el);
-      }
-    }
+          return Array.from(allElements).filter((element) => {
+            const hasDirectText = Array.from(element.childNodes).some(
+              (node) =>
+                node.nodeType === Node.TEXT_NODE &&
+                node.textContent.trim().length > 0,
+            );
 
-    return elementsWithText;
-  };
-  const elementsWithText = findElementsWithText(containerSelector);
+            const isNotSkipped =
+              !element.classList.contains(skipClass) &&
+              !element.closest(`.${skipClass}`);
 
-  const injectNbsp = function (howManyLetters, elementsWithText) {
-    for (let i = 0; i < elementsWithText.length; i++) {
-      const el = elementsWithText[i];
-      const text = el.innerHTML.trim().replace(/\r?\n|\r/g, "");
-      const textArr = text.split(" ").filter(function (item) {
-        return item.length > 0;
+            return hasDirectText && isNotSkipped;
+          });
+        };
+
+        const applyHardSpaces = (elements, length) => {
+          const pattern = new RegExp(`(\\s[a-zA-Z]{1,${length}})\\s+`, 'gi');
+
+          elements.forEach((element) => {
+            const originalHtml = element.innerHTML;
+
+            const isPureText = element.children.length === 0;
+
+            if (isPureText) {
+              const fixedText = element.textContent.replace(
+                pattern,
+                '$1&nbsp;',
+              );
+              if (element.textContent !== fixedText) {
+                element.innerHTML = fixedText;
+              }
+            } else {
+              const walker = document.createTreeWalker(
+                element,
+                NodeFilter.SHOW_TEXT,
+                null,
+                false,
+              );
+              let node;
+              while ((node = walker.nextNode())) {
+                const replaced = node.textContent.replace(pattern, '$1\u00A0');
+                node.textContent = replaced;
+              }
+            }
+          });
+        };
+
+        const elementsToProcess = getTargetElements(containerSelector);
+        applyHardSpaces(elementsToProcess, maxWordLength);
+      };
+
+      nbspFix({
+        containerSelector: '.landing-page',
+        howManyLetters: 1,
       });
-      const textReduced = textArr.reduce((t, i, a) => {
-        if (textArr[a - 1].length <= howManyLetters) {
-          return t + "&nbsp;" + i;
-        }
-        return t + " " + i;
-      });
-
-      el.innerHTML = textReduced;
-    }
-  };
-
-  injectNbsp(howManyLetters, elementsWithText);
-};
-
-    nbspFix({
-      containerSelector: ".landing-page",
-      howManyLetters: 1,
-    });
